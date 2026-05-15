@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -149,15 +150,38 @@ func (c *Client) Download(path string) ([]byte, error) {
 	return io.ReadAll(resp.Body)
 }
 
-func (c *Client) GetActivityIDList(year int, activityType ActivityType) ([]string, error) {
+func parseActivityStartTime(item map[string]any) time.Time {
+	s, _ := item["startTimeLocal"].(string)
+	if s == "" {
+		return time.Time{}
+	}
+	layouts := []string{
+		"2006-01-02 15:04:05",
+		"2006-01-02 15:04:05.0",
+		"2006-01-02T15:04:05",
+		"2006-01-02T15:04:05.000",
+		time.RFC3339,
+	}
+	for _, layout := range layouts {
+		if t, err := time.ParseInLocation(layout, s, time.Local); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// GetActivityIDList returns activity IDs sorted newest-first (descending by start time).
+// If maxResults > 0, only the first maxResults activities after sorting are returned
+// (and pagination may stop early when enough rows are collected).
+func (c *Client) GetActivityIDList(year int, activityType ActivityType, maxResults int) ([]string, error) {
 	var activities []map[string]any
 	start := 0
-	limit := 20
+	pageLimit := 20
 
 	for {
 		params := map[string]string{
 			"start": fmt.Sprintf("%d", start),
-			"limit": fmt.Sprintf("%d", limit),
+			"limit": fmt.Sprintf("%d", pageLimit),
 			"_":     fmt.Sprintf("%d", time.Now().UnixMilli()),
 		}
 		if activityType != "" {
@@ -180,11 +204,35 @@ func (c *Client) GetActivityIDList(year int, activityType ActivityType) ([]strin
 				break
 			}
 			activities = append(activities, item)
+			if maxResults > 0 && len(activities) >= maxResults {
+				done = true
+				break
+			}
 		}
 		if done {
 			break
 		}
-		start += limit
+		start += pageLimit
+	}
+
+	sort.SliceStable(activities, func(i, j int) bool {
+		ti, tj := parseActivityStartTime(activities[i]), parseActivityStartTime(activities[j])
+		if !ti.Equal(tj) {
+			if ti.IsZero() {
+				return false
+			}
+			if tj.IsZero() {
+				return true
+			}
+			return ti.After(tj)
+		}
+		idi, _ := activities[i]["activityId"].(float64)
+		idj, _ := activities[j]["activityId"].(float64)
+		return idi > idj
+	})
+
+	if maxResults > 0 && len(activities) > maxResults {
+		activities = activities[:maxResults]
 	}
 
 	var ids []string

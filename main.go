@@ -17,7 +17,7 @@ import (
 
 func main() {
 	rootCmd := &cobra.Command{
-		Use:   "gpx_export_go",
+		Use:   "gpx-export-go",
 		Short: "Export Garmin Connect activities as FIT files",
 	}
 
@@ -38,6 +38,7 @@ func newGarminCmd() *cobra.Command {
 		activityType string
 		outDir       string
 		workers      int
+		limit        int
 	)
 
 	cmd := &cobra.Command{
@@ -111,7 +112,11 @@ func newGarminCmd() *cobra.Command {
 			if activityType != "" {
 				at = garmin.ActivityType(activityType)
 			}
-			activityIDs, err := client.GetActivityIDList(year, at)
+			maxN := limit
+			if maxN < 0 {
+				return fmt.Errorf("--limit must be >= 0 (0 means no limit)")
+			}
+			activityIDs, err := client.GetActivityIDList(year, at, maxN)
 			if err != nil {
 				return fmt.Errorf("failed to get activity list: %w", err)
 			}
@@ -147,6 +152,7 @@ func newGarminCmd() *cobra.Command {
 	cmd.Flags().StringVar(&activityType, "activity-type", "", "Activity type: cycling, running, or walking")
 	cmd.Flags().StringVar(&outDir, "out", "garmin_export_out", "Output directory")
 	cmd.Flags().IntVar(&workers, "workers", 5, "Number of concurrent download workers")
+	cmd.Flags().IntVar(&limit, "limit", 50, "Max activities to export (0 = all, default newest-first)")
 	cmd.MarkFlagRequired("user")
 
 	return cmd
