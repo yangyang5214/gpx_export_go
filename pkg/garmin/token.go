@@ -1,4 +1,4 @@
-package storage
+package garmin
 
 import (
 	"encoding/json"
@@ -36,6 +36,7 @@ func (t OAuth2Token) String() string {
 	return fmt.Sprintf("%s %s", t.TokenType, t.AccessToken)
 }
 
+// LoadTokens reads oauth1_token.json and oauth2_token.json from dirPath (Garmin Connect export layout).
 func LoadTokens(dirPath string) (*OAuth1Token, *OAuth2Token, error) {
 	oauth1 := &OAuth1Token{}
 	data, err := os.ReadFile(filepath.Join(dirPath, "oauth1_token.json"))
@@ -58,6 +59,7 @@ func LoadTokens(dirPath string) (*OAuth1Token, *OAuth2Token, error) {
 	return oauth1, oauth2, nil
 }
 
+// SaveTokens writes oauth1_token.json and oauth2_token.json under dirPath.
 func SaveTokens(dirPath string, oauth1 *OAuth1Token, oauth2 *OAuth2Token) error {
 	if err := os.MkdirAll(dirPath, 0700); err != nil {
 		return err

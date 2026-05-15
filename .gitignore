@@ -31,6 +31,6 @@ go.work.sum
 # .idea/
 # .vscode/
 .claude
-gpx-export-go
-.garth_beer5214@126.com
+./gpx-export-go
+.garth_*
 garmin_export_out

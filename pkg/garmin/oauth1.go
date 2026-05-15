@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yangyang5214/gpx-export-go/internal/storage"
 	"github.com/dghubble/oauth1"
 )
 
@@ -37,7 +36,7 @@ func fetchOAuthConsumer() error {
 	return json.Unmarshal(body, &oauthConsumer)
 }
 
-func getOAuth1Token(ticket, domain string) (*storage.OAuth1Token, error) {
+func getOAuth1Token(ticket, domain string) (*OAuth1Token, error) {
 	if err := fetchOAuthConsumer(); err != nil {
 		return nil, err
 	}
@@ -85,14 +84,14 @@ func getOAuth1Token(ticket, domain string) (*storage.OAuth1Token, error) {
 		return nil, &GarminConnectAuthenticationError{Msg: "no oauth_token in response"}
 	}
 
-	return &storage.OAuth1Token{
+	return &OAuth1Token{
 		OAuthToken:       oauthToken,
 		OAuthTokenSecret: values.Get("oauth_token_secret"),
 		Domain:           domain,
 	}, nil
 }
 
-func exchangeOAuth2(oauth1Token *storage.OAuth1Token) (*storage.OAuth2Token, error) {
+func exchangeOAuth2(oauth1Token *OAuth1Token) (*OAuth2Token, error) {
 	if err := fetchOAuthConsumer(); err != nil {
 		return nil, err
 	}
@@ -157,7 +156,7 @@ func exchangeOAuth2(oauth1Token *storage.OAuth1Token) (*storage.OAuth2Token, err
 		return nil, err
 	}
 
-	oauth2 := &storage.OAuth2Token{}
+	oauth2 := &OAuth2Token{}
 	if err := json.Unmarshal(data, oauth2); err != nil {
 		return nil, err
 	}

@@ -1,9 +1,7 @@
 package main
 
 import (
-	"archive/zip"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/yangyang5214/gpx-export-go/internal/garmin"
 	"github.com/spf13/cobra"
+	"github.com/yangyang5214/gpx-export-go/pkg/garmin"
 )
 
 func main() {
@@ -61,7 +59,6 @@ func newGarminCmd() *cobra.Command {
 
 			client := garmin.NewClient(domain)
 
-			// Login or load cached tokens
 			if _, err := os.Stat(filepath.Join(secretPath, "oauth2_token.json")); os.IsNotExist(err) {
 				fmt.Println("Logging in...")
 				oauth1, oauth2, err := garmin.Login(user, pwd, domain, func() string {
@@ -220,47 +217,10 @@ func downloadActivity(client *garmin.Client, activityID, folder string) error {
 		return err
 	}
 
-	zipPath := filepath.Join(folder, activityID+".zip")
-	if err := os.WriteFile(zipPath, data, 0644); err != nil {
-		return err
-	}
-
-	if err := extractFit(zipPath, folder, activityID); err != nil {
-		os.Remove(zipPath)
-		return err
-	}
-	os.Remove(zipPath)
-	return nil
-}
-
-func extractFit(zipPath, folder, activityID string) error {
-	r, err := zip.OpenReader(zipPath)
+	fit, err := garmin.ExtractFITFromActivityZIP(data)
 	if err != nil {
 		return err
 	}
-	defer r.Close()
-
-	for _, f := range r.File {
-		if !strings.HasSuffix(f.Name, "_ACTIVITY.fit") {
-			continue
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		outPath := filepath.Join(folder, activityID+".fit")
-		outFile, err := os.Create(outPath)
-		if err != nil {
-			rc.Close()
-			return err
-		}
-		_, err = io.Copy(outFile, rc)
-		outFile.Close()
-		rc.Close()
-		if err != nil {
-			return err
-		}
-		return nil
-	}
-	return fmt.Errorf("no _ACTIVITY.fit found in zip for activity %s", activityID)
+	outPath := filepath.Join(folder, activityID+".fit")
+	return os.WriteFile(outPath, fit, 0644)
 }

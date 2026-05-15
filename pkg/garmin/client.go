@@ -8,19 +8,18 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/yangyang5214/gpx-export-go/internal/storage"
 )
 
 const userAgentAPI = "GCM-iOS-5.7.2.1"
 
 type Client struct {
 	httpClient *http.Client
-	domain string
-	oauth1 *storage.OAuth1Token
-	oauth2 *storage.OAuth2Token
+	domain     string
+	oauth1     *OAuth1Token
+	oauth2     *OAuth2Token
 }
 
+// NewClient creates a client for the given Garmin SSO/API domain (e.g. "garmin.com" or "garmin.cn").
 func NewClient(domain string) *Client {
 	return &Client{
 		httpClient: &http.Client{Timeout: 10 * time.Second},
@@ -28,17 +27,25 @@ func NewClient(domain string) *Client {
 	}
 }
 
+// WithHTTPClient sets a custom [http.Client] (timeouts, transport, etc.).
+func (c *Client) WithHTTPClient(hc *http.Client) *Client {
+	if hc != nil {
+		c.httpClient = hc
+	}
+	return c
+}
+
 func (c *Client) Domain() string {
 	return c.domain
 }
 
-func (c *Client) SetTokens(oauth1 *storage.OAuth1Token, oauth2 *storage.OAuth2Token) {
+func (c *Client) SetTokens(oauth1 *OAuth1Token, oauth2 *OAuth2Token) {
 	c.oauth1 = oauth1
 	c.oauth2 = oauth2
 }
 
 func (c *Client) Load(dirPath string) error {
-	oauth1, oauth2, err := storage.LoadTokens(dirPath)
+	oauth1, oauth2, err := LoadTokens(dirPath)
 	if err != nil {
 		return err
 	}
@@ -52,7 +59,7 @@ func (c *Client) Dump(dirPath string) error {
 	if c.oauth1 != nil {
 		c.oauth1.Domain = c.domain
 	}
-	return storage.SaveTokens(dirPath, c.oauth1, c.oauth2)
+	return SaveTokens(dirPath, c.oauth1, c.oauth2)
 }
 
 func (c *Client) RefreshOAuth2() error {
@@ -120,6 +127,7 @@ func (c *Client) ConnectAPI(path string, params map[string]string) ([]map[string
 	return result, nil
 }
 
+// Download performs an authenticated GET to connectapi.<domain> + path and returns the response body.
 func (c *Client) Download(path string) ([]byte, error) {
 	if c.oauth2 != nil && c.oauth2.Expired() {
 		if err := c.RefreshOAuth2(); err != nil {

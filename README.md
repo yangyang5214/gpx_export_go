@@ -1,6 +1,44 @@
 # gpx-export-go
 
-从 Garmin Connect 批量导出活动 FIT 文件的命令行工具。
+从 Garmin Connect 批量导出活动 FIT 文件的命令行工具；同时提供可在外部项目中引用的 **Go SDK**（包路径：`github.com/yangyang5214/gpx-export-go/pkg/garmin`）。
+
+## 作为 SDK 引用
+
+在 `go.mod` 中依赖本仓库后：
+
+```go
+import (
+	"fmt"
+
+	"github.com/yangyang5214/gpx-export-go/pkg/garmin"
+)
+
+client := garmin.NewClient("garmin.com") // 中国区使用 "garmin.cn"
+oauth1, oauth2, err := garmin.Login(email, password, "garmin.com", func() string {
+    // MFA 时返回验证码；若账号未开启 MFA，该回调不会被使用
+    var code string
+    _, _ = fmt.Scanln(&code)
+    return code
+})
+if err != nil {
+    return err
+}
+client.SetTokens(oauth1, oauth2)
+
+ids, err := client.GetActivityIDList(2024, garmin.ActivityTypeCycling, 10)
+if err != nil {
+    return err
+}
+zipBytes, err := client.Download("/download-service/files/activity/" + ids[0])
+if err != nil {
+    return err
+}
+fit, err := garmin.ExtractFITFromActivityZIP(zipBytes)
+// fit 为 .fit 二进制内容
+_ = fit
+```
+
+可选：用 `garmin.LoadTokens` / `garmin.SaveTokens` 或 `client.Load` / `client.Dump` 读写与 CLI 相同格式的 token 目录。可用 `client.WithHTTPClient` 注入自定义 `http.Client`（超时、代理等）。
 
 ## 功能
 
@@ -16,7 +54,7 @@
 ## 安装
 
 ```bash
-go install github.com/beer/gpx-export-go@latest
+go install github.com/yangyang5214/gpx-export-go/cmd/gpx-export-go@latest
 ```
 
 ## 使用

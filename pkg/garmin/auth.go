@@ -8,21 +8,20 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-
-	"github.com/yangyang5214/gpx-export-go/internal/storage"
 )
 
 const userAgentSSO = "com.garmin.android.apps.connectmobile"
 
 var (
-	csrfRE    = regexp.MustCompile(`name="_csrf"\s+value="(.+?)"`)
-	titleRE   = regexp.MustCompile(`<title>(.+?)</title>`)
-	ticketRE  = regexp.MustCompile(`embed\?ticket=([^"]+)"`)
+	csrfRE   = regexp.MustCompile(`name="_csrf"\s+value="(.+?)"`)
+	titleRE  = regexp.MustCompile(`<title>(.+?)</title>`)
+	ticketRE = regexp.MustCompile(`embed\?ticket=([^"]+)"`)
 )
 
 type PromptMFA func() string
 
-func Login(email, password, domain string, promptMFA PromptMFA) (*storage.OAuth1Token, *storage.OAuth2Token, error) {
+// Login performs Garmin SSO login and returns OAuth1/OAuth2 tokens for Connect API. promptMFA is called when MFA is required.
+func Login(email, password, domain string, promptMFA PromptMFA) (*OAuth1Token, *OAuth2Token, error) {
 	jar, _ := cookiejar.New(nil)
 	httpClient := &http.Client{Jar: jar}
 
@@ -45,12 +44,10 @@ func Login(email, password, domain string, promptMFA PromptMFA) (*storage.OAuth1
 		"redirectAfterAccountCreationUrl": {ssoEmbed},
 	}
 
-	// Step 1: Set cookies via /sso/embed
 	if _, err := doGet(httpClient, sso+"/embed", embedParams, ""); err != nil {
 		return nil, nil, err
 	}
 
-	// Step 2: Get CSRF token from /sso/signin
 	lastResp, err := doGet(httpClient, sso+"/signin", signinParams, ssoEmbed)
 	if err != nil {
 		return nil, nil, err
@@ -60,7 +57,6 @@ func Login(email, password, domain string, promptMFA PromptMFA) (*storage.OAuth1
 		return nil, nil, &GarminConnectAuthenticationError{Msg: "could not find CSRF token"}
 	}
 
-	// Step 3: Submit login form
 	formData := url.Values{
 		"username": {email},
 		"password": {password},
@@ -74,7 +70,6 @@ func Login(email, password, domain string, promptMFA PromptMFA) (*storage.OAuth1
 
 	title := extractTitle(lastResp)
 
-	// Step 4: Handle MFA
 	if strings.Contains(title, "MFA") {
 		if promptMFA == nil {
 			return nil, nil, &GarminConnectAuthenticationError{Msg: "MFA required but no prompt provided"}
@@ -101,7 +96,7 @@ func Login(email, password, domain string, promptMFA PromptMFA) (*storage.OAuth1
 	return completeLogin(lastResp, domain)
 }
 
-func completeLogin(respBody string, domain string) (*storage.OAuth1Token, *storage.OAuth2Token, error) {
+func completeLogin(respBody string, domain string) (*OAuth1Token, *OAuth2Token, error) {
 	m := ticketRE.FindStringSubmatch(respBody)
 	if m == nil {
 		return nil, nil, &GarminConnectAuthenticationError{Msg: "could not find ticket in response"}
