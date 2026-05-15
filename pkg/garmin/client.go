@@ -1,9 +1,11 @@
 package garmin
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"sort"
 	"strings"
@@ -156,6 +158,53 @@ func (c *Client) Download(path string) ([]byte, error) {
 	}
 
 	return io.ReadAll(resp.Body)
+}
+
+// UploadFIT posts a FIT activity file to Garmin Connect (/upload-service/upload).
+func (c *Client) UploadFIT(fitData []byte, filename string) error {
+	if filename == "" {
+		filename = "upload.fit"
+	}
+	if c.oauth2 != nil && c.oauth2.Expired() {
+		if err := c.RefreshOAuth2(); err != nil {
+			return err
+		}
+	}
+
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	part, err := w.CreateFormFile("file", filename)
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(fitData); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+
+	fullURL := fmt.Sprintf("https://connectapi.%s/upload-service/upload", c.domain)
+	req, err := http.NewRequest("POST", fullURL, &buf)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("User-Agent", userAgentAPI)
+	if c.oauth2 != nil {
+		req.Header.Set("Authorization", c.oauth2.String())
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return &GarminConnectConnectionError{Err: err}
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("upload FIT failed: http %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
 }
 
 func parseActivityStartTime(item map[string]any) time.Time {

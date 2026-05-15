@@ -1,6 +1,6 @@
 module github.com/yangyang5214/gpx-export-go
 
-go 1.26.3
+go 1.26
 
 require (
 	github.com/dghubble/oauth1 v0.7.3
